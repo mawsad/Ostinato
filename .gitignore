@@ -1,0 +1,16 @@
+/target/
+**/*.rs.bk
+*.pdb
+*.exe
+*.zip
+*.oskin
+*.log
+ostinato_config.json
+ostinato_config*.tmp
+ostinato_config.json.bak
+cookies.txt
+ytm_cookies.txt
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

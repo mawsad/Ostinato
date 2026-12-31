@@ -1,80 +1,99 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod ai;
+mod anticensor;
 mod api;
 mod app;
 mod audio;
+mod black_hole;
+mod discord;
+mod mascot;
 mod models;
+mod net_proxy;
 mod providers;
+mod rating_card;
+mod smtc;
+mod stats;
 mod theme;
 mod ui_widgets;
+mod voice;
 mod win_sys;
-mod discord;
- 
+mod ytmusic;
+
 use app::OstinatoApp;
 use eframe::egui;
 use image as _;
 use std::sync::Arc;
 
 fn build_window_icon() -> egui::IconData {
-    let mut rgba = vec![0u8; 64 * 64 * 4];
-    for y in 0..64 {
-        for x in 0..64 {
-            let idx = (y * 64 + x) * 4;
-            let dx = x as f32 - 31.5;
-            let dy = y as f32 - 31.5;
-            let dist = (dx * dx + dy * dy).sqrt();
-            if dist <= 30.0 {
-                if (dist - 21.0).abs() <= 4.2 || dist <= 6.5 {
-                    rgba[idx] = 0;
-                    rgba[idx + 1] = 135;
-                    rgba[idx + 2] = 250;
-                    rgba[idx + 3] = 255;
-                } else {
-                    rgba[idx] = 4;
-                    rgba[idx + 1] = 7;
-                    rgba[idx + 2] = 14;
-                    rgba[idx + 3] = 255;
-                }
-            }
+    let rgba = win_sys::generate_neon_icon_rgba(64, (51, 150, 255), (8, 10, 15));
+    egui::IconData { rgba, width: 64, height: 64 }
+}
+
+fn install_crash_logger() {
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let log_path = models::app_data_dir().join("crash_log.txt");
+        let thread_name = std::thread::current()
+            .name()
+            .unwrap_or("unnamed")
+            .to_string();
+        let loc = info
+            .location()
+            .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()))
+            .unwrap_or_else(|| "unknown".into());
+        let msg = if let Some(s) = info.payload().downcast_ref::<&str>() {
+            (*s).to_string()
+        } else if let Some(s) = info.payload().downcast_ref::<String>() {
+            s.clone()
+        } else {
+            "non-string panic payload".into()
+        };
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let entry = format!(
+            "[ts={}] PANIC in thread '{}' at {}: {}\n",
+            ts, thread_name, loc, msg
+        );
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&log_path)
+        {
+            use std::io::Write;
+            let _ = f.write_all(entry.as_bytes());
         }
-    }
-    egui::IconData {
-        rgba,
-        width: 64,
-        height: 64,
-    }
+        default_hook(info);
+    }));
 }
 
 fn main() -> eframe::Result<()> {
+    install_crash_logger();
+    win_sys::ensure_windows_integration();
+    let start_minimized = std::env::args().any(|a| a == "--minimized" || a == "-m");
+
+    let mut vb = egui::ViewportBuilder::default()
+        .with_title("Ostinato")
+        .with_icon(Arc::new(build_window_icon()))
+        .with_decorations(false)
+        .with_transparent(true)
+        .with_resizable(true)
+        .with_inner_size([1020.0, 650.0])
+        .with_min_inner_size([800.0, 500.0]);
+    if start_minimized {
+        vb = vb.with_visible(false);
+    }
+
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("Ostinato v4")
-            .with_icon(Arc::new(build_window_icon()))
-            .with_decorations(false)
-            .with_resizable(true)
-            .with_inner_size([1020.0, 650.0])
-            .with_min_inner_size([800.0, 500.0]),
+        viewport: vb,
         ..Default::default()
     };
 
     eframe::run_native(
         "Ostinato",
         options,
-        Box::new(|cc| {
-            let mut fonts = egui::FontDefinitions::default();
-            if let Ok(bold_bytes) = std::fs::read("C:\\Windows\\Fonts\\segoeuib.ttf")
-                .or_else(|_| std::fs::read("C:\\Windows\\Fonts\\arialbd.ttf"))
-            {
-                fonts.font_data.insert(
-                    "karaoke_bold".to_owned(),
-                    egui::FontData::from_owned(bold_bytes).into(),
-                );
-                if let Some(fam) = fonts.families.get_mut(&egui::FontFamily::Proportional) {
-                    fam.insert(0, "karaoke_bold".to_owned());
-                }
-            }
-            cc.egui_ctx.set_fonts(fonts);
-            Ok(Box::new(OstinatoApp::new(cc)))
-        }),
+        Box::new(move |cc| Ok(Box::new(OstinatoApp::new(cc, start_minimized)))),
     )
 }

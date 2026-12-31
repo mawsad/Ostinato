@@ -1,16 +1,17 @@
 [package]
 name = "ostinato"
-version = "4.0.0"
+version = "6.20.0"
 edition = "2021"
+default-run = "ostinato"
 
 [dependencies]
 eframe = "0.29"
 egui = "0.29"
 egui_extras = { version = "0.29", features = ["all_loaders"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
-rodio = { version = "0.19", default-features = false, features = ["symphonia-mp3", "symphonia-aac", "symphonia-flac", "symphonia-vorbis", "wav"] }
-symphonia = { version = "0.5", default-features = false, features = ["mp3", "flac", "ogg", "wav", "pcm", "isomp4"] }
-reqwest = { version = "0.12", features = ["json", "blocking", "rustls-tls"], default-features = false }
+rodio = { version = "0.19", default-features = false, features = ["symphonia-mp3", "symphonia-aac", "symphonia-isomp4", "symphonia-flac", "symphonia-vorbis", "wav"] }
+symphonia = { version = "0.5", default-features = false, features = ["mp3", "aac", "flac", "ogg", "vorbis", "wav", "pcm", "isomp4"] }
+reqwest = { version = "0.12", features = ["json", "blocking", "rustls-tls", "socks"], default-features = false }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 md-5 = "0.10"
@@ -26,6 +27,7 @@ zip = { version = "2.2", default-features = false, features = ["deflate"] }
 discord-rich-presence = "0.2"
 
 [target.'cfg(windows)'.dependencies]
+souvlaki = "0.7"
 windows-sys = { version = "0.59", features = [
     "Win32_System_ProcessStatus",
     "Win32_System_Threading",
@@ -34,12 +36,11 @@ windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
 ] }
 
-[build-dependencies]
+[target.'cfg(windows)'.build-dependencies]
 winres = "0.1"
 
 [profile.release]
 opt-level = 3
-lto = "thin"
+lto = "fat"
 strip = true
 codegen-units = 1
-
